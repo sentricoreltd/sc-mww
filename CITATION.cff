@@ -1,14 +1,13 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
 title: "sc-mww: Modbus Write Watcher"
-abstract: "Rule-based, explainable watcher for Zeek modbus.log that alerts on Modbus writes from hosts not on an allowed-writer list and on write bursts, with plain-language alerts."
+abstract: "Checks every Modbus/TCP write against a list of approved changes: who sent it, which register, what value, how big the change was, and when. Reads a packet capture or a live tcpdump stream, never sends a packet, and explains every alert in plain words. Version 0.2.0 is a complete rewrite in C++."
 type: software
 authors:
   - family-names: Abdi
     given-names: Abdiaziz
     affiliation: Sentricore Limited
-version: 0.1.0
+version: 0.2.0
 date-released: 2026-12-22
-doi: 10.5281/zenodo.25520977
 license: Apache-2.0
-keywords: [Modbus, OT security, ICS, Zeek, intrusion detection]
+keywords: [Modbus, OT security, ICS, intrusion detection, change control]

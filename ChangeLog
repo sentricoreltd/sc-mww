@@ -1,3 +1,15 @@
+--- version 0.2.0
+
+* complete rewrite in C++17. Reads packets (pcap file or tcpdump stream)
+  instead of Zeek logs. New policy file: writer, PLC, unit, register,
+  range, step and time window; anything not listed raises an alert.
+* sees writes made with functions 22 and 23, which 0.1.0 missed.
+* rebuilds TCP streams and IPv4 fragments, and reads a write from the
+  PLC's reply when the request was not captured.
+* reports missing traffic, malformed messages and control functions.
+* one alert per burst, with a closing total.
+* 0.1.0 is replaced and should no longer be used.
+
 --- version 0.1.0
 
 * first release. Rules MODBUS-UNEXPECTED-WRITER (write from a host not

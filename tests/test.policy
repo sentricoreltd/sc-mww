@@ -1,0 +1,15 @@
+# Test policy. Documentation addresses only (RFC 5737).
+time utc
+burst 20 10
+quiet 60
+plc plc1 192.0.2.20
+writer hmi 192.0.2.21
+writer eng 192.0.2.10
+name plc1 hr 4 tank high setpoint
+name plc1 hr 6 dosing setpoint
+name plc1 coil 14 alarm enable
+allow eng plc1 hr 4 range 3000-3400 step 100 window mon-fri 08:00-18:00
+allow eng plc1 hr 6 range 60-80 step 5
+allow eng plc1 hr 8 range 160-200 step 20
+allow eng plc1 hr 13 range 0-1
+allow hmi plc1 coil 13
