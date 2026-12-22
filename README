@@ -21,13 +21,6 @@ the rule that fired and says in plain words what happened, why it matters
 and what to check first. Each alert is written as a JSON line (for a SIEM
 or a script) and as a readable line (for a person), or either one alone.
 
-Background and credits
-----------------------
-The two rules were first prototyped as a rule set for SEC, the Simple
-Event Correlator (R. Vaarandi, IEEE IPOM 2002). sc-mww is a separate
-program with its own config, tests and plain-language alerts. No SEC
-code is used.
-
 Availability and licence
 ------------------------
 sc-mww is distributed under the Apache
