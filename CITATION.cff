@@ -9,5 +9,6 @@ authors:
     affiliation: Sentricore Limited
 version: 0.2.0
 date-released: 2026-12-22
+doi: 10.5281/zenodo.25534140
 license: Apache-2.0
 keywords: [Modbus, OT security, ICS, intrusion detection, change control]

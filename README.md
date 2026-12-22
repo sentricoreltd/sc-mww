@@ -59,3 +59,5 @@ on some unexpected input, and does not look at the register or value.
 ## Licence and citing
 
 Apache License 2.0, see [COPYING](COPYING). To cite, see [CITATION.cff](CITATION.cff) or "Cite this repository".
+
+Version 0.2.0: https://doi.org/10.5281/zenodo.25534140
