@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+#
+# sc-mww - Modbus Write Watcher
+# Copyright (C) 2026 Sentricore Limited
+# Licensed under the Apache License, Version 2.0 (see COPYING).
+#
+# Reads Zeek modbus.log (JSON lines) and raises plain-language alerts:
+#   MODBUS-UNEXPECTED-WRITER  a WRITE_* function from a host not on the
+#                             allowed-writer list
+#   MODBUS-WRITE-BURST        N or more writes from one host within W seconds
+#                             (allowed writers included)
+# Rule-based and explainable: every alert names the rule that fired and why.
+
+import argparse
+import json
+import os
+import sys
+import time
+from collections import defaultdict, deque
+
+VERSION = "0.1.0"
+
+DEFAULTS = {"burst_count": 5, "burst_window": 10.0}
+
+
+def load_config(path):
+    """Read a simple 'key = value' config. Lines starting with # are comments.
+    'allowed_writer' may appear many times."""
+    cfg = {"allowed_writers": set(), **DEFAULTS}
+    with open(path, encoding="utf-8") as fh:
+        for num, raw in enumerate(fh, 1):
+            line = raw.split("#", 1)[0].strip()
+            if not line:
+                continue
+            if "=" not in line:
+                raise ValueError("%s:%d: expected 'key = value'" % (path, num))
+            key, val = (p.strip() for p in line.split("=", 1))
+            if key == "allowed_writer":
+                cfg["allowed_writers"].add(val)
+            elif key == "burst_count":
+                cfg["burst_count"] = int(val)
+            elif key == "burst_window":
+                cfg["burst_window"] = float(val)
+            else:
+                raise ValueError("%s:%d: unknown key '%s'" % (path, num, key))
+    if cfg["burst_count"] < 1 or cfg["burst_window"] <= 0:
+        raise ValueError("burst_count must be >= 1 and burst_window > 0")
+    return cfg
+
+
+class Watcher:
+    def __init__(self, cfg):
+        self.allowed = cfg["allowed_writers"]
+        self.count = cfg["burst_count"]
+        self.window = cfg["burst_window"]
+        self.writes = defaultdict(deque)  # host -> timestamps of recent writes
+
+    def event(self, rec):
+        """Take one modbus.log record, return a list of alerts (dicts)."""
+        func = str(rec.get("func", ""))
+        if not func.startswith("WRITE_"):
+            return []
+        src = rec.get("id.orig_h", "?")
+        dst = rec.get("id.resp_h", "?")
+        ts = rec.get("ts")
+        try:
+            ts = float(ts)
+        except (TypeError, ValueError):
+            ts = time.time()
+        alerts = []
+
+        if src not in self.allowed:
+            alerts.append(alert(
+                "MODBUS-UNEXPECTED-WRITER", "high", ts, src, dst, func,
+                "%s sent %s to %s, but %s is not an allowed writer."
+                % (src, func, dst, src),
+                "Only the HMI and engineering station should change PLC "
+                "values. A write from anywhere else can change the process "
+                "(pumps, valves, setpoints).",
+                "Find who owns %s and whether a change was planned; check the "
+                "PLC values on %s against the known-good baseline." % (src, dst)))
+
+        q = self.writes[src]
+        q.append(ts)
+        while q and ts - q[0] > self.window:
+            q.popleft()
+        if len(q) >= self.count:
+            alerts.append(alert(
+                "MODBUS-WRITE-BURST", "medium", ts, src, dst, func,
+                "%s sent %d writes within %g s (last: %s to %s)."
+                % (src, len(q), self.window, func, dst),
+                "Operators rarely write this fast by hand. A burst can be a "
+                "script, a faulty HMI, or someone forcing values.",
+                "Check what is running on %s and compare the changed registers "
+                "on %s with the baseline." % (src, dst)))
+            q.clear()  # like SEC SingleWithThreshold: one alert, then start again
+        return alerts
+
+
+def alert(rule, severity, ts, src, dst, func, what, why, check):
+    return {"tool": "sc-mww", "version": VERSION, "rule": rule,
+            "severity": severity, "ts": ts, "src": src, "dst": dst,
+            "func": func, "what": what, "why": why, "first_check": check}
+
+
+def readable(a):
+    when = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(a["ts"]))
+    return "ALERT %s [%s] %sZ %s Why: %s First check: %s" % (
+        a["rule"], a["severity"], when, a["what"], a["why"], a["first_check"])
+
+
+def follow(fh):
+    """Yield lines as they are appended to a file, like 'tail -f'."""
+    fh.seek(0, os.SEEK_END)
+    while True:
+        line = fh.readline()
+        if line:
+            yield line
+        else:
+            time.sleep(0.5)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        prog="sc-mww",
+        description="Modbus Write Watcher: alerts on Modbus writes from hosts "
+                    "not allowed to write, and on write bursts, from Zeek "
+                    "modbus.log (JSON lines).",
+        epilog="Example: sc-mww -c /etc/sc-mww.conf -f "
+               "/opt/zeek/logs/current/modbus.log")
+    p.add_argument("logfile", nargs="?", default="-",
+                   help="Zeek modbus.log to read (default: standard input)")
+    p.add_argument("-c", "--conf", required=True, help="config file")
+    p.add_argument("-f", "--follow", action="store_true",
+                   help="keep reading new lines as they are written")
+    p.add_argument("--format", choices=["both", "json", "text"], default="both",
+                   help="output: JSON line, readable line, or both (default)")
+    p.add_argument("-o", "--output", help="append alerts to this file "
+                   "(default: standard output)")
+    p.add_argument("--version", action="version", version="sc-mww " + VERSION)
+    args = p.parse_args(argv)
+
+    try:
+        cfg = load_config(args.conf)
+    except (OSError, ValueError) as e:
+        print("sc-mww: config error: %s" % e, file=sys.stderr)
+        return 2
+    if not cfg["allowed_writers"]:
+        print("sc-mww: warning: no allowed_writer set, every write will alert",
+              file=sys.stderr)
+
+    w = Watcher(cfg)
+    out = open(args.output, "a", encoding="utf-8") if args.output else sys.stdout
+    src = sys.stdin if args.logfile == "-" else open(args.logfile, encoding="utf-8")
+    lines = follow(src) if args.follow and src is not sys.stdin else src
+    try:
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue  # not JSON (e.g. Zeek TSV header); skip
+            for a in w.event(rec):
+                if args.format in ("both", "json"):
+                    out.write(json.dumps(a) + "\n")
+                if args.format in ("both", "text"):
+                    out.write(readable(a) + "\n")
+                out.flush()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if src is not sys.stdin:
+            src.close()
+        if out is not sys.stdout:
+            out.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

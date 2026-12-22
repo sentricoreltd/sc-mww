@@ -1,0 +1,9 @@
+{
+  "title": "sc-mww: Modbus Write Watcher",
+  "upload_type": "software",
+  "description": "Rule-based, explainable watcher for Zeek modbus.log that alerts on Modbus writes from hosts not on an allowed-writer list and on write bursts, with plain-language alerts.",
+  "creators": [{"name": "Abdi, Abdiaziz", "affiliation": "Sentricore Limited"}],
+  "license": "Apache-2.0",
+  "keywords": ["Modbus", "OT security", "ICS", "Zeek", "intrusion detection"],
+  "access_right": "open"
+}

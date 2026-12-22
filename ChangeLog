@@ -1,0 +1,7 @@
+--- version 0.1.0
+
+* first release. Rules MODBUS-UNEXPECTED-WRITER (write from a host not
+  on the allowed-writer list) and MODBUS-WRITE-BURST (burst_count writes
+  within burst_window seconds from one host). Reads Zeek modbus.log JSON
+  from a file or standard input, with optional follow mode. Output as
+  JSON lines, readable lines or both. Sample config and tests.
